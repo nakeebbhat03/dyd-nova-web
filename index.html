@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+	<title>DYD NOVA</title>
+	<link rel="stylesheet" href="style.css" />
+<script>
+    // Render se pehle hi login screen hide karo taaki 1 millisecond bhi flash na ho
+    if (localStorage.getItem("dyd_is_logged_in") === "1") {
+      document.documentElement.classList.add("pre-authed");
+    }
+</script>
+<style>
+    html.pre-authed #authScreen { display: none !important; }
+</style>
+	<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+	<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+	<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  </head>
+  <body>
+
+	<!-- STUDENT LOGIN / REGISTER GATE -->
+	<div id="authScreen">
+	  <div class="auth-card">
+		<div class="eyebrow">UNIVERSITY OF KASHMIR • DYD</div>
+		<h1 id="authHeading">Welcome to DYD NOVA</h1>
+		<p class="sub">Sign in with your Email to sync your DYD profile, notes, and notices.</p>
+
+		<div id="registerFields" style="display:none;">
+		  <input id="regName" class="field" type="text" placeholder="Full Name (e.g., Nakeeb)" />
+		  <div class="field-row">
+			<input id="regRoll" class="field" type="text" placeholder="Roll No. (e.g., 18)" />
+			<select id="regSem" class="field">
+			  <option value="1st Semester">1st Semester</option>
+			  <option value="2nd Semester">2nd Semester</option>
+			</select>
+		  </div>
+		</div>
+
+		<input id="authEmail" class="field" type="email" placeholder="Email Address" />
+		<input id="authPass" class="field" type="password" placeholder="Password (min 6 characters)" />
+
+		<div id="authError" class="auth-err"></div>
+		<button id="authSubmitBtn" class="cta-btn" onclick="handleAuthSubmit()">Sign In</button>
+
+		<div class="link-row" id="authToggleRow">
+		  New student? <span onclick="toggleRegisterMode()">Create Account</span>
+		</div>
+		<div class="link-row" style="margin-top:8px;">
+		  <span onclick="handleForgotLoginPassword()" style="font-weight:600; font-size:12px;">Forgot Password?</span>
+		</div>
+	  </div>
+	</div>
+
+	<!-- Top Header -->
+	<div class="topbar">
+	  <div class="top-left-group">
+		<button id="themeBtn" class="theme-btn" onclick="toggleTheme()">☾</button>
+		<div>
+		  <div class="eyebrow" id="topStudentBadge">KU ZAKURA • DYD</div>
+		  <div class="app-title">DYD NOVA</div>
+		</div>
+	  </div>
+	  <div style="display:flex; align-items:center; gap:8px;">
+		<button class="theme-btn" title="Syllabus & Notes" onclick="switchTab('syllabusScreen', null)" style="font-size:15px;">📚</button>
+		<button id="headerProfileBtn" class="profile-avatar-btn" onclick="openProfileScreen()">
+		  <span id="headerAvatarText">DN</span>
+		</button>
+	  </div>
+	</div>
+
+	<!-- 1. Voice Screen -->
+	<div id="voiceScreen" class="screen active">
+	  <div class="hero-head">
+		<h1 id="voiceGreeting">How can I help you study today?</h1>
+		<p>Speak naturally in English, Hinglish, or Urdu with DYD NOVA.</p>
+	  </div>
+	  <div class="voice-card">
+		<div id="statusPill" class="status-pill">OFFLINE • READY</div>
+		<div class="orb-wrap">
+		  <div class="ring r1"></div>
+		  <div class="ring r2"></div>
+		  <div id="orbCore" class="orb-core"></div>
+		</div>
+		<div id="liveCaption" class="live-caption">
+		  Tap "Start Live Voice" below to begin a natural real-time conversation.
+		</div>
+	  </div>
+	  <button id="callBtn" class="cta-btn" onclick="toggleLiveVoice()">Start Live Voice</button>
+	</div>
+
+	<!-- 2. AI Chat Screen -->
+	<div id="chatScreen" class="screen">
+	  <div class="hero-head">
+		<h1>Ask DYD NOVA</h1>
+		<p>Connected live with Timetable, Syllabus, Notes &amp; Notices.</p>
+	  </div>
+	  <div id="chatBox" class="chat-box">
+		<div class="msg ai">Assalam-o-Alaikum! Main DYD NOVA hoon. Aapka syllabus, timetable, study notes, aur administration notices sab mere paas synced hain—kuch bhi puchiye!</div>
+	  </div>
+	  <div class="chat-input-row">
+		<input id="textInput" type="text" placeholder="Type your question..." />
+		<button onclick="sendTextChat()">Send</button>
+	  </div>
+	</div>
+
+	<!-- 3. Timetable Screen -->
+	<div id="timetableScreen" class="screen">
+	  <div class="hero-head">
+		<h1>Class Timetable</h1>
+		<p>DYD 1st Semester (Batch-2026) • Zakura Campus</p>
+	  </div>
+	  <div class="pill-bar">
+		<button class="pill-btn active" id="dayMon" onclick="renderTimetable('Mon', this)">Mon</button>
+		<button class="pill-btn" id="dayTue" onclick="renderTimetable('Tue', this)">Tue</button>
+		<button class="pill-btn" id="dayWed" onclick="renderTimetable('Wed', this)">Wed</button>
+		<button class="pill-btn" id="dayThu" onclick="renderTimetable('Thu', this)">Thu</button>
+		<button class="pill-btn" id="dayFri" onclick="renderTimetable('Fri', this)">Fri</button>
+	  </div>
+	  <div id="timetableList"></div>
+	</div>
+
+	<!-- 4. Notice Board & Administration Control Panel -->
+	<div id="noticesScreen" class="screen">
+	  <div class="hero-head">
+		<h1>Notice Board</h1>
+		<p>Official announcements from DYD Administration, Zakura Campus</p>
+	  </div>
+
+	  <div id="adminNoticePanel" class="settings-card" style="display:none; border: 1.5px solid var(--accent);">
+		<div class="eyebrow">ADMINISTRATION CONTROL PANEL</div>
+		<h3 style="margin-top:4px;">Post New Announcement</h3>
+		<p class="hint">Publish an instant notice with alert sound to all DYD students.</p>
+		<input id="noticeTitleInput" class="field" type="text" placeholder="Notice Title (e.g., Tomorrow's Lab Timing)" />
+		<select id="noticeTagInput" class="field">
+		  <option value="General">General Notice</option>
+		  <option value="Urgent">Urgent Alert</option>
+		  <option value="Exam & Academic">Exam &amp; Academic</option>
+		</select>
+		<textarea id="noticeBodyInput" class="field" rows="3" placeholder="Write message for students..." style="resize:none; font-family:inherit;"></textarea>
+		<div id="noticePostStatus" class="auth-ok"></div>
+		<button class="cta-btn" onclick="publishAdminNotice()">Publish Notice Live</button>
+	  </div>
+
+	  <div id="noticesList"></div>
+	</div>
+
+	<!-- 5. Student Doubt Forum & Peer Q&A -->
+	<div id="doubtsScreen" class="screen">
+	  <div class="hero-head">
+		<h1>Class Doubts &amp; Q&amp;A</h1>
+		<p>Ask coding, Excel, or subject doubts — get answers from peers or NOVA AI</p>
+	  </div>
+
+	  <div class="settings-card">
+		<div class="eyebrow">ASK A DOUBT</div>
+		<h3 style="margin-top:4px; margin-bottom:10px;">Post Question to Batch</h3>
+		<select id="doubtSubInput" class="field">
+		  <option value="PSS (C / Algorithms)">PSS (C / Algorithms)</option>
+		  <option value="Data & Excel">Data &amp; Excel</option>
+		  <option value="Critical Thinking">Critical Thinking</option>
+		  <option value="Communication Skills">Communication Skills</option>
+		  <option value="WDS / LTSE / Project">WDS / LTSE / Project</option>
+		  <option value="Python (2nd Sem)">Python (2nd Sem)</option>
+		</select>
+		<textarea id="doubtQuestionInput" class="field" rows="2" placeholder="Write your doubt here (e.g., Binary Search vs Linear Search time complexity?)" style="resize:none; font-family:inherit;"></textarea>
+		<div id="doubtPostStatus" class="auth-ok"></div>
+		<button class="cta-btn" onclick="postNewDoubt()">Post Doubt</button>
+	  </div>
+
+	  <div id="doubtsList"></div>
+	</div>
+
+	<!-- 6. Syllabus & Shared Notes Hub Screen -->
+	<div id="syllabusScreen" class="screen">
+	  <div class="hero-head">
+		<h1>Syllabus &amp; Notes Hub</h1>
+		<p>Course curriculum &amp; shared lecture PDFs / summaries</p>
+	  </div>
+	  <div class="pill-bar">
+		<button class="pill-btn active" onclick="showAcademicSubView('sem1', this)">1st Sem</button>
+		<button class="pill-btn" onclick="showAcademicSubView('sem2', this)">2nd Sem</button>
+		<button class="pill-btn" onclick="showAcademicSubView('notes', this)">Shared Notes</button>
+	  </div>
+
+	  <div id="syllabusContainer">
+		<div id="syllabusList"></div>
+		<a class="pdf-btn" href="https://dydiot.uok.edu.in/Files/93878283-9f31-4b67-aa81-a45894312ca0/Menu/Syllabus_1st__and_2nd_Sem_6034c6c7-f613-40fb-b6b0-8e9365e67676.pdf" target="_blank">
+		  📄 Open Official KU Syllabus PDF
+		</a>
+	  </div>
+
+	  <div id="notesHubContainer" style="display:none;">
+		<div id="adminNoteUploadBox" class="settings-card" style="display:none; border: 1.5px solid var(--accent);">
+		  <div class="eyebrow">ADMIN / CR UPLOAD</div>
+		  <h3 style="margin-top:4px;">Share Lecture Notes / PDF</h3>
+		  <select id="noteSubInput" class="field" style="margin-top:8px;">
+			<option value="PSS">PSS (Problem Solving)</option>
+			<option value="CT">CT (Critical Thinking)</option>
+			<option value="D&E">Data &amp; Excel</option>
+			<option value="CS">Communication Skills</option>
+			<option value="WDS">World of Disruptive Strategies</option>
+			<option value="LTSE">Learning Through Self Exploration</option>
+			<option value="Python">Programming with Python</option>
+		  </select>
+		  <input id="noteTitleInput" class="field" type="text" placeholder="Topic Title (e.g., Sorting & Searching Notes)" />
+		  <input id="noteLinkInput" class="field" type="url" placeholder="Google Drive / PDF Link (Optional)" />
+		  <textarea id="noteSummaryInput" class="field" rows="2" placeholder="Quick key points or summary (Optional)" style="resize:none; font-family:inherit;"></textarea>
+		  <div id="notePostStatus" class="auth-ok"></div>
+		  <button class="cta-btn" onclick="publishStudyNote()">Publish Study Note</button>
+		</div>
+
+		<div id="notesFilterBar" class="pill-bar" style="overflow-x:auto;">
+		  <button class="pill-btn active" onclick="filterNotesBySubject('ALL', this)">All</button>
+		  <button class="pill-btn" onclick="filterNotesBySubject('PSS', this)">PSS</button>
+		  <button class="pill-btn" onclick="filterNotesBySubject('CT', this)">CT</button>
+		  <button class="pill-btn" onclick="filterNotesBySubject('D&E', this)">Excel</button>
+		  <button class="pill-btn" onclick="filterNotesBySubject('WDS', this)">WDS</button>
+		</div>
+
+		<div id="notesHubList"></div>
+	  </div>
+	</div>
+
+	<!-- 7. Student Profile & Settings Screen (3 Clean Sub-Tabs) -->
+	<div id="profileScreen" class="screen">
+	  <div class="hero-head">
+		<h1>Student Profile</h1>
+		<p>Manage your DYD account, info, and security</p>
+	  </div>
+
+	  <!-- Profile Sub-Tabs -->
+	  <div id="profileTabsBar" class="pill-bar">
+		<button class="pill-btn active" id="tabProfOverview" onclick="switchProfileSubTab('overview', this)">Profile</button>
+		<button class="pill-btn" id="tabProfEdit" onclick="switchProfileSubTab('edit', this)">Edit Info</button>
+		<button class="pill-btn" id="tabProfPass" onclick="switchProfileSubTab('password', this)">Password</button>
+	  </div>
+
+	  <!-- Tab 1: Overview Card -->
+	  <div id="profOverviewTab">
+		<div class="settings-card profile-hero">
+		  <input type="file" id="photoFileInput" accept="image/*" style="display:none;" onchange="handlePhotoUpload(event)" />
+		  <div class="big-avatar-wrap" onclick="document.getElementById('photoFileInput').click()">
+			<div class="big-avatar" id="bigAvatarBox">DN</div>
+			<div class="cam-badge">✎</div>
+		  </div>
+		  <div class="opt-time" id="profSemText">1st Semester • Batch-2026</div>
+		  <h3 id="profNameText" style="font-size:21px; margin-top:4px;">Student Name</h3>
+		  <p id="profContactText" style="font-size:13px; color:var(--text-muted); margin-top:3px;">student@uok.edu.in</p>
+		  <div id="photoUpdateMsg" class="auth-ok" style="margin-top:8px;"></div>
+		  <button class="secondary-btn" style="max-width:210px; margin-top:8px;" onclick="document.getElementById('photoFileInput').click()">
+			Change Profile Photo
+		  </button>
+		</div>
+
+		<div style="margin-top:6px;">
+		  <button class="cta-btn end" onclick="logoutStudent()">Sign Out</button>
+		</div>
+	  </div>
+
+	  <!-- Tab 2: Edit Info Tab -->
+	  <div id="profEditTab" style="display:none;">
+		<div class="settings-card">
+		  <h3>Edit Student Info</h3>
+		  <p class="hint">Update your display name, roll number, or semester.</p>
+		  <input id="editNameInput" class="field" type="text" placeholder="Full Name" />
+		  <div class="field-row">
+			<input id="editRollInput" class="field" type="text" placeholder="Roll No." />
+			<select id="editSemInput" class="field">
+			  <option value="1st Semester">1st Semester</option>
+			  <option value="2nd Semester">2nd Semester</option>
+			</select>
+		  </div>
+		  <div id="profileSaveMsg" class="auth-ok"></div>
+		  <button class="cta-btn" onclick="saveProfileUpdates()">Save Profile Changes</button>
+		</div>
+	  </div>
+
+	  <!-- Tab 3: Change Password Tab -->
+	  <div id="profPasswordTab" style="display:none;">
+		<div class="settings-card">
+		  <h3>Change Password</h3>
+		  <p class="hint">Set a new password (min 6 characters) for your account.</p>
+		  <input id="newPassInput" class="field" type="password" placeholder="New Password" />
+		  <input id="confirmPassInput" class="field" type="password" placeholder="Confirm New Password" />
+		  <div id="passStatusMsg" class="auth-err"></div>
+		  <button class="cta-btn" onclick="changeStudentPassword()">Update Password</button>
+		  <button class="secondary-btn" onclick="sendPasswordResetMail()">Send Reset Link to Email</button>
+		</div>
+	  </div>
+	</div>
+
+	<!-- Premium Floating Bottom Navigation -->
+	<div class="nav-shell">
+	  <div class="nav">
+		<button id="navVoice" class="active" onclick="switchTab('voiceScreen', this)">
+		  <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+		  <span>Voice</span>
+		</button>
+		<button id="navChat" onclick="switchTab('chatScreen', this)">
+		  <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+		  <span>AI Chat</span>
+		</button>
+		<button id="navTT" onclick="switchTab('timetableScreen', this)">
+		  <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+		  <span>Timetable</span>
+		</button>
+		<button id="navNotices" onclick="switchTab('noticesScreen', this)">
+		  <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+		  <span>Notices</span>
+		</button>
+		<button id="navDoubts" onclick="switchTab('doubtsScreen', this)">
+		  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+		  <span>Doubts</span>
+		</button>
+	  </div>
+	</div>
+
+	<!-- Modular JS Files -->
+	<script src="firebase-auth.js"></script>
+	<script src="notices.js"></script>
+	<script src="notes.js"></script>
+	<script src="doubts.js"></script>
+	<script src="nova-ai.js"></script>
+<script>
+    function showAcademicSubView(mode, btn) {
+      document.querySelectorAll('#syllabusScreen > .pill-bar .pill-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const sylBox = document.getElementById('syllabusContainer');
+      const notesBox = document.getElementById('notesHubContainer');
+      if (mode === 'notes') {
+        sylBox.style.display = 'none';
+        notesBox.style.display = 'block';
+      } else {
+        notesBox.style.display = 'none';
+        sylBox.style.display = 'block';
+        renderSyllabus(mode === 'sem2' ? 2 : 1, null);
+      }
+    }
+</script>
+  </body>
+</html>
+
